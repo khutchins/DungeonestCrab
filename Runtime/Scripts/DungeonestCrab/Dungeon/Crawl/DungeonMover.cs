@@ -25,6 +25,13 @@ namespace DungeonestCrab.Dungeon.Crawl {
         [ShowIf("MovementType", DungeonMovementType.Instant)] [SerializeField] InstantMovementConfig InstantMovement;
         [ShowIf("MovementType", DungeonMovementType.Timed)] [SerializeField] TimedMovementConfig TimedMovement;
 
+        /// <summary>A step began. Destination and duration.</summary>
+        public event System.Action<Vector3, float> MoveStarted;
+        /// <summary>A turn began. Duration.</summary>
+        public event System.Action<float> RotateStarted;
+        /// <summary>A step ran into a wall.</summary>
+        public event System.Action WallBumped;
+
         Action _bufferedAction;
         private Dictionary<Action, SingleInputMediator> _actions = new Dictionary<Action, SingleInputMediator>();
 
@@ -106,6 +113,13 @@ namespace DungeonestCrab.Dungeon.Crawl {
         }
 
 
+        /// <summary>
+        /// Sets movement setttings at runtime.
+        /// </summary>
+        public void ConfigureTimedMovement(float rotationTime, float moveForwardTime, float strafeTime, float backstepTime) {
+            TimedMovement.Configure(rotationTime, moveForwardTime, strafeTime, backstepTime);
+        }
+
         public void TryMoveLeft() {
             TryDoAction(Action.MoveLeft);
         }
@@ -155,8 +169,13 @@ namespace DungeonestCrab.Dungeon.Crawl {
             MaybePlay(FootstepSound);
         }
 
+        protected override void OnWillRotate(float duration) {
+            RotateStarted?.Invoke(duration);
+        }
+
         protected override void OnWillMove(Vector3 destination, float duration) {
             if (MovementConfig.InstantlyUpdatesPosition) _positionOverride = destination;
+            MoveStarted?.Invoke(destination, duration);
         }
 
         protected override void OnDidMove() {
@@ -166,6 +185,7 @@ namespace DungeonestCrab.Dungeon.Crawl {
 
         protected override void OnWallBump() {
             MaybePlay(WallMoveSound);
+            WallBumped?.Invoke();
         }
 
         private void MaybePlay(AudioEvent aevent) {
@@ -389,6 +409,15 @@ namespace DungeonestCrab.Dungeon.Crawl {
             float IMovementConfig.BumpPercentage => BumpPercentage;
 
             public void OnInit() {}
+
+            public void Configure(float rotationTime, float moveForwardTime, float strafeTime, float backstepTime) {
+                UniformMovementTime = false;
+                RotationTime = rotationTime;
+                MoveForwardTime = moveForwardTime;
+                StrafeTime = strafeTime;
+                BackstepTime = backstepTime;
+            }
+
             void IMovementConfig.ActionTriggered(ActionType type, Action action) {}
 
             bool IMovementConfig.AllowAutoRepeat(ActionType type, Action action) {
